@@ -212,7 +212,7 @@ for t in $TASKS; do
   # the value is the first word after "track:", with markdown marks and quotes removed; a template
   # placeholder ("<code | product ...>") or an empty value counts as not set
   track="$( [ -f "$dir/contract.md" ] && sed -n 's/^[[:space:]]*[Tt]rack[[:space:]]*:[[:space:]]*//p' "$dir/contract.md" | head -n 1 |
-    tr 'A-Z' 'a-z' | tr -d '`"*\r' | tr -d "'" | sed 's/[[:space:]].*//' )"
+    tr '[:upper:]' '[:lower:]' | tr -d '`"*\r' | tr -d "'" | sed 's/[[:space:]].*//' )"
   case "$track" in
     ""|"<"*|code|product) ;;
     *) fail stage-gate "$t" "track is '$track'; use code or product" ;;
