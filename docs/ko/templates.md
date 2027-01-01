@@ -74,6 +74,32 @@ edges: N1→N2 (N2는 N1 테스트를 green으로 만드는 작업), N3 ∥ N2
 - `상태:`는 둘째 줄에 둔다. 값은 `pending | approved | rejected | blocked | closed` 중 하나다. 상태가 바뀌면 그 줄을 고치고 끝에 날짜를 붙인다: `상태: approved (2026-11-18)`.
 - 나중에 범위를 넓히는 승인은 새 번호로 적는다. 기존 항목 아래에 덧붙이면 상태를 하나로 읽을 수 없다.
 
+## brief.md (제품 트랙, P1)
+```
+problem: 경전 탭이 한 번에 표지 50개쯤을 보여 사람들이 떠난다
+who: 4주 동안 읽은 456명 · source: evidence/T-015/opens.tsv
+evidence:
+- [E1] 1,509부 가운데 상위 2부가 열람의 38% · source: evidence/T-015/opens.tsv
+success: 탭 방문당 열람이 0.9에서 1.2로 · read on: 출시 2주 뒤 · how: evidence/T-015/query.sql
+non_goals: 리더 자체
+adds: 없음. 한 화면에서 선반 셋이 줄어든다
+options:
+- A) 읽는 경전 하나와 다음 둘 — 표지 45개를 덜어 냄
+- 0) 하지 않기
+```
+`success:` 줄은 검사기가 본다. 키는 영어 그대로 쓴다.
+
+## design.md (제품 트랙, P3)
+```
+file: https://www.figma.com/design/<key>/<name>
+direction: A (A-0008)
+frames:
+- [F1] 경전 탭 · 읽는 중 · frame: 412:88 · states: 기본, 다크, 긴 제목
+- [F2] 경전 탭 · 읽은 것 없음 · frame: 412:120 · states: 빈
+```
+summary.md에는 프레임마다 `- [x] F1 — evidence: evidence/T-015/f1-parity.png`.
+방향과 디자인의 승인 항목에는 `Gate: direction`, `Gate: design` 줄을 적고, 디자인 승인에는 승인받는 프레임을 `Frames: F1, F2`로 적는다. 트랙에서 빼는 승인은 `Gate: waiver`다. `Gate:`와 `Frames:`는 영어 그대로 쓴다.
+
 ## contract.md 의 unverified (B1)
 한 줄에 하나씩 쓴다.
 ```

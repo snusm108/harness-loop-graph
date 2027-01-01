@@ -7,6 +7,9 @@
 - [ ] DW1 — evidence: evidence/<T-###>/<file>
 - [ ] DW2 — evidence: evidence/<T-###>/<file>
 
+## Design frames (product track)
+- [ ] F1 — evidence: evidence/<T-###>/f1-parity.png
+
 ## Unverified
 - <R1 verified (evidence path) | accepted A-#### | open — how to check / none>
 
@@ -23,7 +26,7 @@ Format nits: <count>
 - <A-0003 — recommend: approve / none>
 
 ## Lessons
-- <L-0005 → harness|loop|graph / none>
+- <L-0005 → harness|loop|graph|product / none>
 
 ## Check
 `.agent/bin/check.sh <T-###>` exit 0 — output: evidence/<T-###>/check.log

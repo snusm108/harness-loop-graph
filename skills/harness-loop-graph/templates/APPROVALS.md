@@ -12,6 +12,8 @@ The human gate queue. Agents add requests; only a human changes a status to
     Nodes: <nodes waiting on this, e.g. N5>
     Continuing meanwhile: <independent nodes, e.g. N3, N4>
     Unverified: <contract R# items this depends on, or omit>
+    Gate: <product track only: direction | design | waiver>
+    Frames: <with Gate: design, the frames being approved, e.g. F1, F2>
 
 Use `blocked` when a loop gave up: attach what was tried and every dead end.
 Write real entries below, unindented.

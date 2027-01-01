@@ -8,5 +8,6 @@ done_when:
 - [DW1] <deterministic check: `command` exits 0 / test name passes>
 - [DW2] <deterministic check: screenshot condition, API response, measured number>
 undo_tier: <T1|T2|T3 — the highest tier of any node in the task>
+track: <code | product — product when users will see the change (SKILL.md section P)>
 unverified:
 - [R1] <what only the real environment can show> · how: <the check to run there> · status: open

@@ -17,6 +17,8 @@ Two operating goals.
 
 Two modes. **A. Bootstrap** installs the harness in a project. **B. Run a task** handles one task on an installed harness. No `.agent/` directory: start at A. Otherwise go straight to B.
 
+One track on top of B. A change that users will see (a screen, a flow, wording, a feature) runs on the **product track** (section P): brief, mockup, design file, then code, then a measurement. The design system is the harness of that track: tokens and components do for a screen what tests and lint do for a function.
+
 Run project commands and write records in the target repository. Treat the installed skill directory as read-only. Paths such as `templates/…`, `scripts/…` and `references/…` are relative to the directory that contains this file.
 
 ---
@@ -44,6 +46,13 @@ Copy this table into the `Gate policy` section of the project's `AGENTS.md`. If 
 - Write the request in `APPROVALS.md`: options, recommendation, impact, how to undo, and the related real-environment items from the contract's `unverified` list. Then **stop only the nodes that depend on it.** Independent nodes keep going.
 - Do not ask one at a time. **Batch** the requests and attach a recommendation to each, so the user can answer "all as recommended".
 - If nobody is there (unattended run), prepare everything up to the T3 action and stop. Never run a T3 action on the human's behalf.
+
+### The eye gate (product work)
+Undo tiers price the cost of undoing. A change to what users see has a second cost that no test prices: whether it is the right thing, and whether it looks right. A wrong screen is cheap to revert and expensive to ship.
+- Two decisions go to a human whatever their tier: the **direction** (which mockup, or none) and the **design** (the finished design file, before code). Both are `APPROVALS.md` entries with a `Gate:` line.
+- Everything else on the track stays with agents: gathering evidence for the brief, drawing options, building the design file from the library, checking code against the design.
+- Ask with pictures, never with prose alone. Each request carries the images, a recommendation, and what each option costs.
+- A human may take one task off the track (a copy fix, a one-component change) with a `Gate: waiver` approval. An agent may not.
 
 ### When stuck
 The same result (`SAW:`) twice means the loop has stopped learning.
@@ -78,6 +87,7 @@ AGENTS.md                  # root map, ≤ 80 lines. A map, not a manual
   APPROVALS.md             # human gate queue                 ← templates/APPROVALS.md
   LESSONS.md               # failure → lesson → layer         ← templates/LESSONS.md
   tasks/<T-###>/           # contract.md graph.md runs.md summary.md  ← templates/task/
+                           # product track adds brief.md design.md
   evidence/<T-###>/        # test logs, screenshots, API responses, diffs
   traces/YYYY-MM-DD.jsonl  # tool-call trace written by the hook
   bin/check.sh             # ← scripts/check.sh   (chmod +x)
@@ -103,11 +113,19 @@ Start from `templates/AGENTS.md`: sections Map, Commands, Never, Gate policy, Ru
 ### A6. Role subagents (optional)
 On Codex, use the role prompts from `references/roles.md` when delegation is permitted. If unavailable, scout and run independent nodes sequentially. Never self-approve T2 work. Leave affected nodes pending until a separate reviewer has assessed the contract, diff and evidence.
 
-If the runtime supports role files (Claude Code: `.claude/agents/`), create implementer, verifier, reviewer and diagnostician from `references/roles.md`. If not, paste the role prompt into a general-purpose subagent.
+If the runtime supports role files (Claude Code: `.claude/agents/`), create implementer, verifier, reviewer and diagnostician (and, for the product track, designer and design reviewer) from `references/roles.md`. If not, paste the role prompt into a general-purpose subagent.
 
 If role files accept a model setting (Claude Code: `model:` in the frontmatter), set the tier from B3 "Provider and model selection": implementer, reviewer and diagnostician on the top model, scout on a mid model, verifier on the cheapest.
 
-### A7. Record and report
+### A7. Design harness (projects with a UI)
+Skip this for a library or a service. For a product with screens, install the design side of the harness before the first product task.
+- **Inventory** (read-only scout): the tokens in code (color, type, spacing, radius, motion, elevation), the shared components and their states, every screen with its route and source file, and the values in screens that bypass tokens.
+- **One library, written twice.** Tokens and components exist in code and in the design file (Figma or whatever the team uses) under the same names. Pick one side as the source for each kind and record it as a decision. A check compares the two and fails on drift: that is the second copy of the rule.
+- **Maps in the repo**, because the design tool is not the record: `design/TOKENS.md` (or a generated `tokens.json`), `design/COMPONENTS.md` (component ↔ code symbol ↔ library node), `design/SCREENS.md` (screen ↔ route ↔ source file ↔ frame link ↔ states drawn). Agents read these before they open the design file.
+- **Baseline the debt.** Screens that break the system go in a list that may only shrink. New work never adds to it.
+- If there is no design file yet, building the library and drawing the existing screens into it is the first product task. Draw what ships today, not what it should be: the file must be true before it can lead.
+
+### A8. Record and report
 - Record the install in `DECISIONS.md` under `T-000` (template entry `D-0001`): gate policy, deny list, how the commands were inferred. It changes config, so it is T2: have a reviewer look at the gate policy and deny list before recording.
 - Report briefly: what was installed, how many baseline failures, what the default gate policy is. Do not wait for confirmation of the gate policy. Proceed on the default and tell the user it can be edited in `AGENTS.md` at any time.
 
@@ -127,6 +145,7 @@ assumptions: where the reading split and which reading was taken (D-####)
 done_when:
 - [DW1] deterministic check: test name, `command` exits 0, screenshot condition
 undo_tier: highest tier in the task
+track: code | product (section P; default code)
 unverified:
 - [R1] what only the real environment can show · how: the check to run there · status: open
 ```
@@ -164,6 +183,8 @@ The **orchestrator** (main session) owns the contract, the graph, the state and 
 | verifier | runs deterministic checks, fixes nothing | done_when, commands | pass/fail + log path + EXPECTED/SAW/WHERE |
 | reviewer | independent review, second opinion on T2, verdict on document and research nodes | contract, diff, evidence. **Never the implementer's reasoning** | approve / changes (exact location, reason) |
 | diagnostician | restates the problem when stuck | contract, all of runs.md, evidence | new hypothesis, a different framing, or "needs a human" |
+| designer (product track) | draws mockups and design-file frames from the library | brief, library maps, chosen direction | frame list, library additions, open questions |
+| design reviewer (product track) | checks frames against brief and library, and built screens against frames | brief, frames, exports, screenshots. **Never the designer's reasoning** | approve / changes (frame, what, why) |
 
 - Full prompts with exact return formats: `references/roles.md`.
 - Isolate parallel implementers with **git worktrees** where possible.
@@ -233,6 +254,69 @@ Every claim has an evidence file. "It should pass" is not evidence.
 
 ---
 
+## P. Product track: a change users will see
+
+Set `track: product` in the contract when the task changes a screen, a flow, wording or a user-visible behavior. Bug fixes that restore the designed behavior, refactors and internal work stay on `track: code` (the default) and go straight to B.
+
+The order is fixed: **brief → mockup → design file → code → measure.** Each stage has an output, evidence and a gate. Later stages do not start early: code written before the design is approved is a sunk cost that argues for itself.
+
+| Stage | Output | Evidence | Gate |
+|---|---|---|---|
+| S1 brief | `tasks/T-###/brief.md`: problem, who has it, evidence, success measure, non-goals | the queries, quotes and screenshots behind every claim | reviewer (agent): does the evidence support the problem? |
+| S2 mockup | 2–3 directions drawn with the real components, one recommended, plus "do nothing" | images in `evidence/T-###/` | **human · `Gate: direction`** |
+| S3 design file | frames for the chosen direction in the design file, built only from library tokens and components, every state drawn; `tasks/T-###/design.md` lists them | one export per frame; the design reviewer's verdict | design reviewer (agent), then **human · `Gate: design`** |
+| S4 code | the B loop, with the design as the spec | per frame: the built screen next to the frame, same size, same data | tiers as usual |
+| S5 measure | the brief's success measure, read after release | the query and its result | closes an `unverified` item |
+
+### P1. Brief (`brief.md`)
+```
+problem: what is wrong, in one sentence, from the user's side
+who: which users, and how many (with the source)
+evidence:
+- [E1] metric, feedback quote or observation · source: query, file or link
+success: the number or behavior that will show it worked, and when it will be read
+non_goals: what this task will not change
+adds: the screens, choices, settings and words this change adds ("none" is the best answer)
+options: the directions considered, including doing nothing
+```
+- The test, as in B1: if `success:` cannot be written as something observable, the problem is not understood yet.
+- Every claim has a source. "Users find it confusing" without a quote, a count or a recording is an opinion: label it as one.
+- Count what the change adds: screens, choices, settings, words. Each one is a cost the evidence must pay for. Prefer a change inside an existing screen to a new one.
+- A reviewer in a separate context checks the brief against its evidence before any drawing starts.
+
+### P2. Mockup (direction)
+- Draw options that differ in idea, not in color. Include the cheapest one.
+- Use the library's real components and tokens, so an option that looks good is also buildable. A rough sketch is fine for a first conversation; it is not evidence for the gate.
+- File one approval: `Gate: direction`, the images, a recommendation, and for each option what it adds and what it removes. Independent work continues meanwhile.
+- `rejected` is an outcome, not a failure. Record why in `DECISIONS.md` and close the task or go back to the brief.
+
+### P3. Design file (design)
+The design file is the spec. What is not in it does not get built.
+- **Library first.** A new token or component is added to the library (and its map in the repo) before a screen uses it. A one-off value in a screen is a defect.
+- **Every state is drawn**: default, empty, loading, error, disabled, long text, smallest and largest supported device, light and dark where both exist, and each step of an interaction, with the transition named (duration and curve tokens).
+- **Words are final.** Copy in the frames is the copy that ships.
+- `design.md` lists one line per frame: `- [F1] <screen · state> · frame: <link or node id> · states: <what it shows>`.
+- A **design reviewer** in a separate context checks the frames against the brief, the library and the checklist in `references/roles.md`. It never sees the designer's reasoning.
+- Then one approval: `Gate: design`, a `Frames: F1, F2` line naming what is being approved, the frame exports and the reviewer's verdict.
+
+### P4. Code against the design
+- The contract's `done_when` names the frames: a parity check per frame (`F1` built screen matches the frame at the same size and data), and the project's token and component lint.
+- Build from shared components. If the screen needs something the library lacks, stop and go back to P3: add it there first.
+- Parity evidence is the pair side by side: `evidence/T-###/f1-design.png`, `f1-built.png`. Differences are either fixed or written down and sent back through the design gate. The design file and the code never disagree silently: when the code must differ, the file is updated in the same task.
+- The task also updates the maps (`design/SCREENS.md`, `design/COMPONENTS.md`): put that in `done_when`.
+- `summary.md` carries one line per frame: `- [x] F1 — evidence: evidence/T-###/f1-parity.png`.
+
+### P5. Measure
+- The brief's `success:` becomes an `unverified` item (`how:` the query, and the date to read it). The task can close as "done (1 unverified)"; the item closes when the number is read.
+- A change that missed its measure is a lesson for the product layer (section C), and a candidate to remove. Removing is also a product task.
+
+### What the checker enforces on this track
+For a contract with `track: product`: no `implementer` node may start, and the task may not finish, until approvals of this task with `Gate: direction` and `Gate: design` are `approved` (`stage-gate`). At the end, `brief.md` has a `success:` line, the contract has an `- [R<n>]` item for reading it, and every `- [F<n>]` frame in `design.md` is named on the `Frames:` line of the approved design approval and checked in `summary.md` with evidence that exists (`design-record`). A frame added or redrawn after approval needs a new approval that names it. "Started" means any status other than `pending` or `blocked`. A `track:` value other than `code` or `product`, or a `Gate:` line with anything but gate words, fails.
+
+A human takes a task off the track with `stage_waiver: A-####` in the contract, citing an approved approval of the same task that carries `Gate: waiver`. This is the light lane: a copy fix or a one-component change needs one approval with the built screenshot, not the five stages.
+
+---
+
 ## C. Learn: every failure upgrades the system
 Do not stop at fixing the output. Record the **kind** of failure against the layer that owns it, and fix that layer.
 
@@ -245,8 +329,12 @@ Do not stop at fixing the output. Record the **kind** of failure against the lay
 | Same error over and over | exit condition, stronger feedback format | loop |
 | Parallel nodes overlapped | scope-splitting rule | graph |
 | Trivial and risky changes got the same review | re-tier the undo tiers | graph |
+| A screen was built from raw values or one-off parts | token or component lint, library entry | harness (design) |
+| The built screen drifted from the design | parity check in `done_when` | loop |
+| A feature shipped and was not used | brief needs evidence and a success measure | product |
+| The human rejected a finished screen | the gate moved earlier: mockup before design, design before code | product |
 
-- `LESSONS.md` entry: `L-#### · date · symptom · cause · fix (file or check) · layer`
+- `LESSONS.md` entry: `L-#### · date · symptom · cause · fix (file or check) · layer` (layer: harness, loop, graph or product)
 - **Write it twice.** A new rule goes into `AGENTS.md` with its reason, and the same rule is enforced by one of: lint, CI, a hook, a permission rule. Only one of the two means not finished.
 - "Tell the agent to be careful in the prompt" does not go in the fix column. Allowed only when no structural fix exists, and then the reason is written next to it.
 
@@ -261,6 +349,8 @@ The rules above are prose. `scripts/check.sh` (installed as `.agent/bin/check.sh
 | pending-gate | a node is `frozen` while a `pending` or `blocked` approval still lists it |
 | loop-budget | a non-blocked node has more than 3 attempts (`HLG_MAX_ATTEMPTS`), or the same `SAW:` 3+ times |
 | unverified | a contract `- [R<n>]` item is not named in summary.md, or is `accepted` under an approval that is not `approved` |
+| stage-gate | a `track: product` task has an `implementer` node started, or a summary.md, without `approved` approvals of that task for `Gate: direction` and `Gate: design`; a `stage_waiver:` that is not an approved `Gate: waiver` approval of the task; a `track:` value other than `code` or `product`; a `Gate:` line with anything but gate words |
+| design-record | a finished `track: product` task has no `brief.md` with `success:`, no `- [R<n>]` item for the measure, no `- [F<n>]` frame in `design.md`, a frame the approved design approval does not name in `Frames:`, or a frame not checked in summary.md with existing evidence (all skipped under an approved waiver) |
 
 It reads the record, not the world. **Not enforced by the script, still on the orchestrator:**
 - the check was red at least once before the fix
@@ -271,6 +361,12 @@ It reads the record, not the world. **Not enforced by the script, still on the o
 - a mock-only pass or a quoted record was not counted as real-environment evidence
 - no T3 action was run outside the graph
 - single writer; a LESSONS entry for each failure; the early-start test on edges
+- the task was put on the right track (a visible change logged as `track: code` passes)
+- the parity evidence really shows the built screen matching the frame
+- the design file was updated when the code had to differ
+- the brief was reviewed against its evidence, and the design reviewer approved before the human was asked
+- the success measure was actually read on its date (the script only requires the `R` item to exist)
+- the token drift check and the maps in `design/` are kept current
 
 ---
 
@@ -284,5 +380,6 @@ It reads the record, not the world. **Not enforced by the script, still on the o
 - [ ] no loop kept running after the same result twice *(check.sh: loop-budget catches the third)*
 - [ ] only the orchestrator wrote log files *(judgment)*
 - [ ] every failure has a LESSONS entry with layer and fix *(judgment)*
+- [ ] (product track) direction and design were approved by a human before code, every frame has parity evidence, and the success measure is an `unverified` item *(check.sh: stage-gate, design-record; the measure: judgment)*
 - [ ] `.agent/bin/check.sh T-###` exited 0 and its output is in `evidence/T-###/check.log`
 - [ ] summary.md exists, and the user report batches the pending approvals with recommendations and the open `unverified` items with how to check them
