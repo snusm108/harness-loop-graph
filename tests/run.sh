@@ -404,11 +404,23 @@ out="$(cd "$d" && "$NEWTASK" --visible --waive plan A-0043 reuse a settled direc
 if [ "$rc" -eq 0 ] && grep -q '^phase: design$' "$d/.agent/tasks/T-010/contract.md" && [ ! -f "$d/.agent/tasks/T-010/plan.md" ]; then pass=$((pass+1)); echo "ok   new-task-waive-plan-starts-in-design"
 else fail=$((fail+1)); echo "FAIL new-task-waive-plan-starts-in-design"; indent "$out"; fi
 (cd "$d" && "$NEWTASK" --invisible --waive plan A-0044 nothing to waive >/dev/null 2>&1); rc=$?; if [ "$rc" -eq 2 ]; then pass=$((pass+1)); echo "ok   new-task-waive-only-visible"; else fail=$((fail+1)); echo "FAIL new-task-waive-only-visible"; fi
-# two starters at once never share an id
-( cd "$d" && "$NEWTASK" --invisible race one >/dev/null 2>&1 & cd "$d" && "$NEWTASK" --invisible race two >/dev/null 2>&1; wait )
-if [ "$(grep -l 'race one' "$d"/.agent/tasks/T-*/contract.md | wc -l | tr -d ' ')" = 1 ] &&
-  [ "$(grep -l 'race two' "$d"/.agent/tasks/T-*/contract.md | wc -l | tr -d ' ')" = 1 ]; then pass=$((pass+1)); echo "ok   new-task-parallel-ids-differ"
-else fail=$((fail+1)); echo "FAIL new-task-parallel-ids-differ"; fi
+# starters running at once never share an id (six at a time, five rounds: one pair seldom collides)
+ok=1; out=""
+for round in 1 2 3 4 5; do
+  ( cd "$d" || exit 1
+    for k in 1 2 3 4 5 6; do "$NEWTASK" --invisible "race $round-$k" > "$TMP/race-$round-$k.out" 2>&1 & done
+    wait )
+  for k in 1 2 3 4 5 6; do
+    n="$(grep -l "race $round-$k\$" "$d"/.agent/tasks/T-*/contract.md 2>/dev/null | wc -l | tr -d ' ')"
+    id="$(tail -n 1 "$TMP/race-$round-$k.out")"
+    if [ "$n" != 1 ] || ! grep -q "race $round-$k\$" "$d/.agent/tasks/$id/contract.md" 2>/dev/null; then
+      ok=0; out="$out
+race $round-$k: printed '$id', found in $n contract(s)"
+    fi
+  done
+done
+if [ "$ok" -eq 1 ]; then pass=$((pass+1)); echo "ok   new-task-parallel-ids-differ"
+else fail=$((fail+1)); echo "FAIL new-task-parallel-ids-differ"; indent "$out"; indent "$(grep -H '^# T-' "$d"/.agent/tasks/T-*/contract.md)"; fi
 (cd "$d" && "$NEWTASK" no kind given >/dev/null 2>&1); rc=$?; if [ "$rc" -eq 2 ]; then pass=$((pass+1)); echo "ok   new-task-needs-kind"; else fail=$((fail+1)); echo "FAIL new-task-needs-kind"; fi
 
 # usage errors

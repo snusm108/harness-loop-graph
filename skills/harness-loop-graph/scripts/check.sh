@@ -453,7 +453,7 @@ for t in $TASKS; do
     for bad in $(printf '%s\n' "$gates" | sed -n 's/^malformed gate //p'); do
       fail stage-gate "$t" "$bad has a 'Gate:' line that is not direction, design or waiver"
     done
-    waiver="$(sed -n 's/^stage_waiver:[[:space:]`]*\(A-[0-9][0-9]*\).*/\1/p; s/^waiver:[[:space:]`]*\(A-[0-9][0-9]*\).*/\1/p' "$dir/contract.md" | head -n 1)"
+    waiver="$(sed -n -e 's/^stage_waiver:[[:space:]`]*\(A-[0-9][0-9]*\).*/\1/p' -e 's/^waiver:[[:space:]`]*\(A-[0-9][0-9]*\).*/\1/p' "$dir/contract.md" | head -n 1)"
     need_plan=1; need_design=1
     if [ -n "$waiver" ]; then
       if printf '%s\n' "$gates" | grep -qx "approved waiver $waiver"; then

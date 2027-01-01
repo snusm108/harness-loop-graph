@@ -71,7 +71,9 @@ fi
 [ -d "$AGENT/tasks" ] || { echo "new-task.sh: no $AGENT/tasks directory (run from the project root or pass -d)" >&2; exit 2; }
 
 # the next free number: above every tasks/T-### and every evidence/T-### (evidence can exist without a task).
-# mkdir without -p is the lock: when two starters run at once, the one that loses takes the next number.
+# The claim is contract.md, created by the shell itself with noclobber (an exclusive create). When two starters
+# run at once, the one that loses takes the next number. mkdir is not the lock: not every mkdir fails reliably
+# when another process creates the same directory at the same moment.
 today="$(date +%Y-%m-%d)"
 id=""; dir=""; tries=0
 while [ "$tries" -lt 20 ]; do
@@ -86,7 +88,8 @@ while [ "$tries" -lt 20 ]; do
   done
   id="$(printf 'T-%03d' $((last + 1)))"
   dir="$AGENT/tasks/$id"
-  if mkdir "$dir" 2>/dev/null; then break; fi
+  mkdir -p "$dir" 2>/dev/null || { echo "new-task.sh: cannot create $dir" >&2; exit 2; }
+  if ( set -C; : > "$dir/contract.md" ) 2>/dev/null; then break; fi
   id=""; tries=$((tries + 1))
 done
 [ -n "$id" ] || { echo "new-task.sh: could not take a task number under $AGENT/tasks" >&2; exit 2; }
