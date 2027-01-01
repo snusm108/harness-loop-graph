@@ -171,6 +171,59 @@ class CliTest(unittest.TestCase):
         self.assertIn('--out', p.stderr)
 
 
+class PhaseTest(unittest.TestCase):
+    """kind, phase and the two human gates per task (SKILL.md Phase 1-3)."""
+
+    def build_repo(self, files):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        for rel, text in files.items():
+            path = os.path.join(tmp, 'shop', '.agent', rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(text)
+        return {t['id']: t for t in build.build([tmp])['tasks']}
+
+    def test_phase_field_gates_and_integration(self):
+        t = self.build_repo({
+            'APPROVALS.md': '## A-0001 · T-001 · status: approved (2026-12-03)\nGate: direction\n\n'
+                            '## A-0002 · T-001 · status: pending\nGate: design\nFrames: F1, F2\n\n'
+                            '## A-0003 · T-002 · status: approved\nGate: `direction`, `design`\nFrames: F1\n',
+            'tasks/T-001/contract.md': '# T-001 · list\ngoal: one book\nkind: visible\nphase: design\n',
+            'tasks/T-001/plan.md': 'success: opens rise\n',
+            'tasks/T-001/design.md': '- [F1] list · default · frame: 1:2\n- [F2] list · empty · frame: 1:3\n',
+            'tasks/T-002/contract.md': 'goal: settings\nkind: `Visible`\nphase: build\n',
+            'tasks/T-002/design.md': '- [F1] settings · frame: 2:2\nIntegrated: 2026-12-05 · Screens / Settings\n',
+            'tasks/T-003/contract.md': 'goal: fix crash\nkind: invisible\nphase: build\n',
+        })
+        a, b, c = t['T-001'], t['T-002'], t['T-003']
+        self.assertEqual((a['kind'], a['phase'], a['phase_source']), ('visible', 'design', 'field'))
+        self.assertEqual(a['gates'], {'direction': 'approved', 'design': 'pending'})
+        self.assertEqual((a['frames'], a['integrated'], a['has_plan']), (2, None, True))
+        self.assertEqual((b['kind'], b['phase'], b['gates']['design']), ('visible', 'build', 'approved'))
+        self.assertTrue(b['integrated'].startswith('2026-12-05'))
+        self.assertEqual((c['kind'], c['phase'], c['gates']), ('invisible', 'build', {}))
+
+    def test_phase_derived_for_older_records(self):
+        t = self.build_repo({
+            'APPROVALS.md': '## A-0001 · T-002 · status: approved\nGate: direction\n',
+            'tasks/T-001/contract.md': 'goal: a\ntrack: product\n',
+            'tasks/T-002/contract.md': 'goal: b\ntrack: product\nphase: <plan | design | build | done>\n',
+            'tasks/T-003/contract.md': 'goal: c\n',
+            'tasks/T-004/contract.md': 'goal: d\ntrack: code\n',
+            'tasks/T-004/summary.md': '- [x] DW1\n',
+        })
+        got = {k: (v['kind'], v['phase'], v['phase_source']) for k, v in t.items()}
+        self.assertEqual(got, {'T-001': ('visible', 'plan', 'derived'), 'T-002': ('visible', 'design', 'derived'),
+                               'T-003': ('invisible', 'build', 'derived'), 'T-004': ('invisible', 'done', 'derived')})
+
+    def test_template_shows_the_three_phases(self):
+        with open(os.path.join(DASH, 'template.html'), encoding='utf-8') as f:
+            html = f.read()
+        for word in ('phaseStrip', '1 기획', '2 디자인', '3 개발'):
+            self.assertIn(word, html)
+
+
 if __name__ == '__main__':
     unittest.main()
 

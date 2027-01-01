@@ -1,13 +1,35 @@
 # Harness · Loop · Graph
 
 A Codex and Claude Code plugin for multi-step agent work.
+Product work moves through three phases: plan, design, build.
 Subagents decide and verify on their own.
-Only what cannot be undone reaches a human.
+Only the owner's two choices and what cannot be undone reach a human.
 Every decision leaves a file behind.
 
 English | [한국어](./README.ko.md)
 
-![Overview: a request becomes a contract, then a graph of nodes, each running a verify loop; check.sh gates completion; irreversible T3 steps go to a batched approval queue; everything is recorded in .agent/](./assets/overview.svg)
+![Three phases. The owner's proposal enters Phase 1 Plan, which produces plan.md and mockups and ends at the direction gate. Phase 2 Design proposes frames in the design file, ends at the design gate and integrates the confirmed frames. Phase 3 Build runs contract, graph, loop, evidence, review and check.sh. Invisible changes enter Phase 3 directly. Measurement and lessons loop back to the next proposal.](./assets/phases.svg)
+
+## Three Phases
+
+Every task is in exactly one phase, and its contract says which (`phase: plan | design | build | done`). A fresh agent resumes from that line.
+
+| Phase | Entry | What agents do | Output | Exit gate |
+|---|---|---|---|---|
+| **1 · Plan** | the owner's proposal, recorded verbatim | evidence and the problem, a success measure, the smallest addition, 2–3 mockups with a recommendation | `plan.md` | **the owner** picks a direction (`Gate: direction`) |
+| **2 · Design** | an approved direction | build the proposal in the design file's work area from library parts only, every state drawn; self-review and independent review | `design.md` listing frames `[F1]…` | **the owner** confirms the frames (`Gate: design`), then agents **integrate** them into the design file's canonical pages (`Integrated:`) |
+| **3 · Build** | an integrated design, or a change nobody will see | contract with `done_when` → graph → node loop → evidence → independent review → final check | `summary.md` with evidence | `check.sh` exits 0; irreversible steps (T3) go to the owner |
+
+- **Routing.** Each task states its kind. `kind: visible` (a screen, a flow, wording, visible behavior) starts at Phase 1. `kind: invisible` (a fix that restores the designed behavior, a refactor, a test, infrastructure) enters Phase 3 directly. `new-task.sh --visible|--invisible` creates the right files.
+- **The owner's two gates.** Undo tiers price the cost of undoing. A wrong screen is cheap to revert and expensive to ship, so direction and design go to the owner whatever their tier, with pictures and a recommendation. Everything else in Phases 1 and 2 stays with agents.
+- **Integrate before code.** A confirmed design is moved into the design file's canonical screens, flows and the maps in the repo, and the work-area copy is removed. The build then has one spec.
+- **The design system is the harness.** Tokens and components do for a screen what tests and lint do for a function. They exist in code and in the design file under the same names, and a check fails when the two drift.
+- **Count what you add.** Every new screen, choice, setting and sentence is a cost the plan's evidence has to pay for.
+- **No phase starts early.** `check.sh` refuses a phase whose gate is not met (`phase-order`), code before the design is approved (`stage-gate`, including changed files under the configured UI paths), a build without an integrated design (`design-integrated`) and a finished task whose frames lack parity evidence (`design-record`).
+- **Only the owner skips a phase.** A copy fix does not need three phases. The owner waives a phase for one task with a `Gate: waiver` approval that names the phase (`Waives:`) and keeps the owner's words (`Answer:`); an agent cannot, however small the change looks.
+- **Measure, then learn.** The plan's success measure is read after release. A missed measure, like every failure, becomes a lesson and the next proposal.
+
+Details: `skills/harness-loop-graph/SKILL.md` (Phase 1, Phase 2, Phase 3) and bootstrap step A7.
 
 ## The Problems
 
@@ -112,27 +134,11 @@ The skill has three parts. The **harness** sets what the agent can touch. The **
 
 See [EXAMPLES.md](./EXAMPLES.md) for each principle in a concrete scenario.
 
-## The Product Track
+## Inside Phase 3
 
-The five principles say how to change code safely. They do not say whether the change was worth making, or whether the screen looks right. For anything users will see, the skill adds a track in front of the loop:
+The five principles below are the build pipeline. They are unchanged by the phases: a contract, a graph of nodes, a verify loop in each node, and a gate by undo cost.
 
-**brief → mockup → design file → code → measure**
-
-| Stage | Output | Who decides |
-|---|---|---|
-| Brief | the problem, who has it, the evidence, a success measure, what the change adds | an agent reviewer checks the evidence |
-| Mockup | 2–3 directions drawn with real components, plus "do nothing" | **a human** (`Gate: direction`) |
-| Design file | every state of the chosen direction, built only from library tokens and components | an agent design reviewer, then **a human** (`Gate: design`) |
-| Code | the usual loop, with the design as the spec and a side-by-side parity check per frame | undo tiers |
-| Measure | the success measure, read after release | closes an `unverified` item |
-
-- **The eye gate.** Undo tiers price the cost of undoing. A wrong screen is cheap to revert and expensive to ship, so direction and design go to a human whatever their tier. Everything else on the track stays with agents.
-- **The design system is the harness.** Tokens and components do for a screen what tests and lint do for a function. They exist in code and in the design file under the same names, and a check fails when the two drift.
-- **Count what you add.** Every new screen, choice, setting and sentence is a cost the brief's evidence has to pay for.
-- `check.sh` refuses to let code start before both gates are approved (`stage-gate`) and refuses to close a task whose frames lack parity evidence (`design-record`).
-- **A light lane.** A copy fix does not need five stages. A human takes a task off the track with one `Gate: waiver` approval; an agent cannot.
-
-Details: `SKILL.md` section P and bootstrap step A7.
+![Phase 3 in detail: a request becomes a contract, then a graph of nodes, each running a verify loop; check.sh gates completion; irreversible T3 steps go to a batched approval queue; everything is recorded in .agent/](./assets/overview.svg)
 
 ## The Skill Checks Itself
 
@@ -148,8 +154,14 @@ Principle 5 applies to this skill too. Its rules live as prose in `skills/harnes
 | `pending-gate` | a node is `frozen` while a `pending` or `blocked` approval still lists it |
 | `loop-budget` | a node that is not `blocked` has more than 3 attempts, or the same `SAW:` 3 or more times |
 | `unverified` | a contract `- [R<n>]` item (a check only the real environment can run) is not named in `summary.md`, or is `accepted` under an approval that is not `approved` |
-| `stage-gate` | a `track: product` task starts code or finishes before approvals with `Gate: direction` and `Gate: design` are `approved`, unless a human took it off the track with an approved `Gate: waiver` approval of that task; also an unknown `track:` value or a malformed `Gate:` line |
-| `design-record` | a finished `track: product` task has no `brief.md` with `success:`, no `unverified` item for the measure, no frame in `design.md`, or a frame that the design approval does not name or that is not checked in `summary.md` with existing evidence (skipped under a waiver) |
+| `phase-order` | a task has no contract, or `kind:` or `phase:` is missing or malformed (records up to `legacy_through` in `.agent/check.conf` excepted); an approved `Gate:` approval has no `Answer:`; a waiver has no `Waives:`; a visible task is in `design` without an approved `Gate: direction`, or in `build` without an approved `Gate: design`; an invisible task is in `plan` or `design`; a task in `build` has no `done_when`; `summary.md` and `phase: done` disagree |
+| `stage-gate` | code started (an `implementer` node, a `summary.md`, or a changed file under the configured UI paths) while a visible task is in `plan` or `design` or lacks its approved gates; a waiver the owner did not approve; an unknown `track:` value or a malformed `Gate:` line; with UI paths configured, a finished task without `ui-done.txt` |
+| `design-record` | a visible task past plan has no `plan.md` with `success:`; in build, a frame in `design.md` is not named by the approved design approval; when finished, no `unverified` item for the measure, or a frame not checked in `summary.md` with existing evidence (skipped for a waived phase) |
+| `design-integrated` | a visible task is in `build` or `done` and `design.md` has no `Integrated: <date> …` line |
+
+Records written before phases (`track: product`, `brief.md`, no `phase:`) keep passing under the rules they were written for once `legacy_through: T-###` in `.agent/check.conf` names the last of them. Every later task needs `kind:` and `phase:`.
+
+The UI-path check is a guard against accidents, not a security boundary: a change that was already there when the task opened (`ui-base.txt`), that a finished task left (`ui-done.txt`), or that was rebased with a written reason (`check.sh --rebase-ui T-### --reason "…"`) is not held against a waiting task. Likewise `status: approved` is a record the checker cannot authenticate; an agent never writes an approval the owner did not give.
 
 Here is a T3 node marked done while its approval is still pending:
 
@@ -239,13 +251,15 @@ set up harness-loop-graph in this repo
 
 - It scouts the project.
 - It records a baseline of test, lint and build.
-- It writes `AGENTS.md` and `.agent/`, with the checker at `.agent/bin/check.sh`.
+- It writes `AGENTS.md` and `.agent/`, with the checker at `.agent/bin/check.sh` and the task starter at `.agent/bin/new-task.sh`.
+- For a product with screens it sets up the design harness: the library written twice, the maps in `design/`, the UI paths in `.agent/check.conf`.
 - On Claude Code it merges permissions and the trace hook into `.claude/settings.json`.
 - It preserves existing `AGENTS.md` instructions. Only Claude Code updates `CLAUDE.md`.
 
-Then run tasks:
+Then run tasks. A change users will see starts with a proposal and stops twice for you; anything else goes straight to build:
 ```
-fix issue #142 with harness-loop-graph
+the scripture tab is too busy, show me what I was reading     # visible: plan → design → build
+fix issue #142 with harness-loop-graph                        # invisible: build
 ```
 You get back a short message with three things: the result, any pending approvals with recommendations, and the path to `summary.md`.
 
@@ -269,18 +283,20 @@ A loop alone is not enough to walk away from. This repository adds three things:
 - **Every finished task has a `summary.md` with evidence paths.** `check.sh` exits 0 on it.
 - **`.agent/LESSONS.md` grows.** The same failure stops coming back.
 - **Reviewers sometimes request changes.** A reviewer that always approves is a smell.
-- **A fresh session resumes a task from `.agent/` alone.** It does not ask you to recap.
+- **A fresh session resumes a task from `.agent/` alone.** It reads `phase:` and does not ask you to recap.
+- **No screen is built that you did not see first.** Twice: as a mockup, then as a design.
 
 ## Customization
 
 - **Gate policy.** The tier table is copied into the `Gate policy` section of your `AGENTS.md`. Your edits there take priority.
 - **Claude Code walls.** The deny and ask lists in `.claude/settings.json` start from `skills/harness-loop-graph/templates/`. Adjust them to the risky areas found during bootstrap.
 - **Loop budget.** `check.sh` reads `HLG_MAX_ATTEMPTS` (default 3).
-- **Roles.** Role prompts are in `skills/harness-loop-graph/references/roles.md`.
+- **UI paths.** `ui_paths:` in `.agent/check.conf` (or `HLG_UI_PATHS`) names the paths no task may change before its design is approved.
+- **Roles.** Prompts for the four phase roles (planner, designer, builder, reviewer) and the node roles are in `skills/harness-loop-graph/references/roles.md`.
 
 ## Tradeoff Note
 
-This workflow is heavy for trivial work. For a typo or an obvious one-liner, use single-loop mode or skip the skill.
+This workflow is heavy for trivial work. For a typo or an obvious one-liner, use single-loop mode or skip the skill. For a small visible change, ask the owner for a waiver instead of skipping a phase quietly.
 
 The hooks and permission rules are specific to Claude Code. Other agents use a fallback. The orchestrator logs the tools and commands it used in `runs.md` by hand. Role prompts go to general-purpose agents.
 
@@ -295,9 +311,16 @@ The hooks and permission rules are specific to Claude Code. Other agents use a f
 
 This repository focuses on three things:
 
+- Three phases with a human gate between them: plan, design, build.
 - A decision policy based on undo cost.
 - Human approvals batched with recommendations.
 - A rule that maps each failure to the layer that should absorb it.
+
+## Versions
+
+- **0.4.0** — three phases (plan, design, build) replace the product track: `kind:` and `phase:` in the contract, `plan.md`, `Integrated:` in `design.md`, checker rules `phase-order` and `design-integrated`, UI-path guard, `new-task.sh`, phase roles, phases in the dashboard. Records from 0.3.0 stay valid.
+- **0.3.0** — the product track: brief, mockup, design file, code, measure (`stage-gate`, `design-record`).
+- **0.2.1** — provider and model selection for roles.
 
 ## License
 

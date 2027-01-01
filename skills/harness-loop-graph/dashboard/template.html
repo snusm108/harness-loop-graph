@@ -75,6 +75,14 @@ h2 .c{color:var(--muted);font-weight:400}
 .step::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;border-radius:2px;background:var(--line)}
 .step.on::before{background:var(--accent)}
 .step.cur{color:var(--ink);font-weight:500}
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 12px}
+.phase{font-size:12px;color:var(--muted);padding-top:8px;position:relative;min-width:0}
+.phase::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;border-radius:2px;background:var(--line)}
+.phase.on::before{background:var(--accent)}
+.phase.skip::before{background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 10px)}
+.phase b{display:block;font-weight:500;color:var(--muted)}
+.phase.cur b,.phase.on b{color:var(--ink)}
+.phase span{display:block;overflow-wrap:anywhere}
 .branch{color:var(--muted);font-size:13px;white-space:nowrap;text-align:right}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:40px 0 16px;overflow-x:auto}
 .tab{border:0;background:none;padding:10px 12px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
@@ -613,6 +621,21 @@ function runDots(runs){
       text: rv ? 'R' + str(r.n) : str(r.n)});
   }));
 }
+// 세 단계(기획 → 디자인 → 개발)와 단계마다의 사람 게이트
+var GATE = {approved: '확정', pending: '확인 대기', blocked: '막힘', rejected: '물림'};
+function phaseStrip(t){
+  if (!t.phase) return null;
+  var g = t.gates || {}, vis = t.kind === 'visible', order = ['plan', 'design', 'build', 'done'], at = order.indexOf(t.phase);
+  function cell(i, name, note){
+    var skip = !vis && i < 2;
+    return el('div', {class: 'phase' + (skip ? ' skip' : at > i ? ' on' : at === i ? ' on cur' : '')}, el('b', {text: name + (at === i ? ' · 지금' : '')}), el('span', {text: skip ? '건너뜀 (보이지 않는 변경)' : note}));
+  }
+  var w = g.waiver === 'approved' ? ' · 면제 승인 있음' : '';
+  return el('div', {class: 'phases', role: 'img', 'aria-label': '현재 단계 ' + str(t.phase)},
+    cell(0, '1 기획', '방향: ' + (GATE[g.direction] || (t.has_plan ? '요청 전' : '기획서 없음')) + w),
+    cell(1, '2 디자인', '디자인: ' + (GATE[g.design] || '요청 전') + (t.frames ? ' · 프레임 ' + t.frames : '') + ' · ' + (t.integrated ? '통합 ' + str(t.integrated).slice(0, 10) : '통합 전')),
+    cell(2, '3 개발', t.phase === 'done' ? '끝남' : at === 2 ? '진행 중' : '시작 전'));
+}
 function taskCard(t){
   var c = t.contract || {}, runs = arr(t.runs);
   var rowsN = runs.slice().reverse().map(function(r){
@@ -624,7 +647,8 @@ function taskCard(t){
   });
   var un = arr(t.unverified).filter(function(u){ return !u.status || u.status === 'open'; });
   return el('div', {class: 'task'},
-    el('h3', null, t.repo + ' · ' + t.id, t.done ? tag('완료') : tag('진행 중'), tierTag(c.undo_tier)),
+    el('h3', null, t.repo + ' · ' + t.id, t.done ? tag('완료') : tag('진행 중'), t.kind ? tag(t.kind === 'visible' ? '보이는 변경' : '보이지 않는 변경') : null, tierTag(c.undo_tier)),
+    phaseStrip(t),
     el('dl', {class: 'contract'},
       el('dt', {text: '목표'}), el('dd', {text: c.goal || '기록 없음'}),
       el('dt', {text: '완료 기준'}), el('dd', {text: c.done_when || '기록 없음'}),

@@ -34,7 +34,8 @@ class PluginTest(unittest.TestCase):
         frontmatter = (skill / "SKILL.md").read_text().split("---", 2)[1]
         self.assertIn(f"name: {name}", frontmatter.splitlines())
         for asset in ("templates/AGENTS.md", "references/roles.md",
-                      "scripts/check.sh", "dashboard/build.py"):
+                      "scripts/check.sh", "scripts/new-task.sh", "templates/task/plan.md",
+                      "dashboard/build.py"):
             self.assertTrue((skill / asset).is_file(), asset)
 
 

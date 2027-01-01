@@ -5,7 +5,8 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHECK="$ROOT/skills/harness-loop-graph/scripts/check.sh"
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+NEWTASK="$ROOT/skills/harness-loop-graph/scripts/new-task.sh"
+TMP="${KEEP_TMP:-$(mktemp -d)}"; [ -n "${KEEP_TMP:-}" ] || trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0
 indent() { while IFS= read -r l; do printf '     %s\n' "$l"; done <<<"$1"; }
 
@@ -13,6 +14,8 @@ indent() { while IFS= read -r l; do printf '     %s\n' "$l"; done <<<"$1"; }
 make_good() {
   local a="$1/.agent"
   mkdir -p "$a/tasks/T-001" "$a/evidence/T-001"
+  # T-001 starts as an older record (no kind:, no phase:); the phase cases remove this line
+  echo "legacy_through: T-001" > "$a/check.conf"
   echo "ok" > "$a/evidence/T-001/n1-a1.log"
   echo "ok" > "$a/evidence/T-001/n2-a2.log"
   cat > "$a/tasks/T-001/contract.md" <<'EOF'
@@ -131,7 +134,7 @@ run_case unverified-none-ok 0 "" \
 run_case no-summary-skipped 0 "" \
   "rm .agent/tasks/T-001/summary.md"
 
-# --- product track ---------------------------------------------------------
+# --- older records: track: product, brief.md, no phase: ----------------------
 # turn the good fixture into a finished product-track task that satisfies every rule
 PRODUCT="sed -i.bak 's/^undo_tier: T3/undo_tier: T3\\
 track: product/' .agent/tasks/T-001/contract.md
@@ -197,6 +200,216 @@ run_case design-frame-evidence-absent 1 design-record \
   "$PRODUCT; rm .agent/evidence/T-001/f2-parity.png"
 run_case design-frame-not-approved 1 design-record \
   "$PRODUCT; sed -i.bak 's/^Frames: F1, F2/Frames: F1/' .agent/APPROVALS.md"
+
+# --- phases ------------------------------------------------------------------
+# the same finished task written with kind: and phase: (plan.md, Integrated:)
+PHASED="$PRODUCT
+rm .agent/check.conf
+sed -i.bak 's/^track: product/kind: visible\\
+phase: done/' .agent/tasks/T-001/contract.md
+sed -i.bak 's/^Gate: direction\$/&\\
+Answer: go with B (2026-12-03)/; s/^Gate: design\$/&\\
+Answer: approved as drawn (2026-12-04)/' .agent/APPROVALS.md
+mv .agent/tasks/T-001/brief.md .agent/tasks/T-001/plan.md
+echo 'Integrated: 2026-12-04 · page Screens / List · maps: design/SCREENS.md' >> .agent/tasks/T-001/design.md"
+SETPHASE() { printf "sed -i.bak 's/^phase: done/phase: %s/' .agent/tasks/T-001/contract.md" "$1"; }
+NOSUMMARY="rm .agent/tasks/T-001/summary.md"
+NODESIGNGATE="sed -i.bak '/A-0007/s/status: approved/status: pending/' .agent/APPROVALS.md"
+NODIRGATE="sed -i.bak '/A-0006/s/status: approved.*/status: pending/' .agent/APPROVALS.md"
+NOGRAPH="rm .agent/tasks/T-001/graph.md .agent/tasks/T-001/runs.md"
+run_case phase-done-good 0 "" "$PHASED"
+run_case phase-brief-still-read 0 "" \
+  "$PHASED; mv .agent/tasks/T-001/plan.md .agent/tasks/T-001/brief.md"
+run_case phase-track-and-kind-agree 0 "" \
+  "$PHASED; echo 'track: product' >> .agent/tasks/T-001/contract.md"
+run_case phase-track-and-kind-differ 1 phase-order \
+  "$PHASED; echo 'track: code' >> .agent/tasks/T-001/contract.md"
+run_case phase-kind-unknown 1 phase-order \
+  "$PHASED; sed -i.bak 's/^kind: visible/kind: screen/' .agent/tasks/T-001/contract.md"
+run_case phase-value-unknown 1 phase-order \
+  "$PHASED; $(SETPHASE code)"
+run_case phase-without-kind 1 phase-order \
+  "$PHASED; sed -i.bak '/^kind: /d' .agent/tasks/T-001/contract.md"
+run_case phase-kind-without-phase 1 phase-order \
+  "$PHASED; sed -i.bak '/^phase: /d' .agent/tasks/T-001/contract.md"
+run_case phase-placeholders-legacy-ok 0 "" \
+  "$PHASED; echo 'legacy_through: T-001' > .agent/check.conf; sed -i.bak 's/^kind: visible/kind: <visible | invisible>/; s/^phase: done/phase: <plan | design | build | done>/' .agent/tasks/T-001/contract.md; echo 'track: product' >> .agent/tasks/T-001/contract.md"
+run_case phase-plan-ok 0 "" \
+  "$PHASED; $(SETPHASE plan); $NOSUMMARY; $NOGRAPH; $NODIRGATE; $NODESIGNGATE; rm .agent/tasks/T-001/design.md .agent/tasks/T-001/plan.md"
+run_case phase-design-ok 0 "" \
+  "$PHASED; $(SETPHASE design); $NOSUMMARY; $NOGRAPH; $NODESIGNGATE; rm .agent/tasks/T-001/design.md"
+run_case phase-design-before-direction 1 phase-order \
+  "$PHASED; $(SETPHASE design); $NOSUMMARY; $NOGRAPH; $NODIRGATE; $NODESIGNGATE"
+run_case phase-design-no-plan 1 design-record \
+  "$PHASED; $(SETPHASE design); $NOSUMMARY; $NOGRAPH; $NODESIGNGATE; rm .agent/tasks/T-001/plan.md"
+run_case phase-design-plan-success-placeholder 1 design-record \
+  "$PHASED; $(SETPHASE design); $NOSUMMARY; $NOGRAPH; $NODESIGNGATE; sed -i.bak 's/^success:.*/success: <the number>/' .agent/tasks/T-001/plan.md"
+run_case phase-design-code-started 1 stage-gate \
+  "$PHASED; $(SETPHASE design); $NOSUMMARY"
+run_case phase-build-ok 0 "" \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY"
+run_case phase-build-before-design-gate 1 phase-order \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY; $NOGRAPH; $NODESIGNGATE"
+run_case phase-build-not-integrated 1 design-integrated \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY; sed -i.bak '/^Integrated:/d' .agent/tasks/T-001/design.md"
+run_case phase-build-integrated-placeholder 1 design-integrated \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY; sed -i.bak 's/^Integrated:.*/Integrated: <YYYY-MM-DD> · <where>/' .agent/tasks/T-001/design.md"
+run_case phase-build-frame-not-approved 1 design-record \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY; sed -i.bak 's/^Frames: F1, F2/Frames: F1/' .agent/APPROVALS.md"
+run_case phase-build-no-done-when 1 phase-order \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY; sed -i.bak '/^- \[DW/d' .agent/tasks/T-001/contract.md"
+run_case phase-build-done-when-placeholder 1 phase-order \
+  "$PHASED; $(SETPHASE build); $NOSUMMARY; sed -i.bak 's/^- \[DW\([0-9]\)\].*/- [DW\1] <deterministic check>/' .agent/tasks/T-001/contract.md"
+run_case phase-build-role-builder 1 stage-gate \
+  "$PHASED; $(SETPHASE plan); $NOSUMMARY; sed -i.bak 's/| implementer | T2 | frozen |/| builder | T2 | running |/; s/| implementer | T1 | frozen |/| scout | T1 | frozen |/' .agent/tasks/T-001/graph.md"
+run_case phase-summary-but-not-done 1 phase-order \
+  "$PHASED; $(SETPHASE build)"
+run_case phase-done-without-summary 1 phase-order \
+  "$PHASED; $NOSUMMARY"
+run_case phase-done-not-integrated 1 design-integrated \
+  "$PHASED; sed -i.bak '/^Integrated:/d' .agent/tasks/T-001/design.md"
+run_case phase-invisible-done-ok 0 "" \
+  "printf 'kind: invisible\\nphase: done\\n' >> .agent/tasks/T-001/contract.md"
+run_case phase-invisible-build-ok 0 "" \
+  "printf 'kind: invisible\\nphase: build\\n' >> .agent/tasks/T-001/contract.md; $NOSUMMARY"
+run_case phase-invisible-in-plan 1 phase-order \
+  "printf 'kind: invisible\\nphase: plan\\n' >> .agent/tasks/T-001/contract.md; $NOSUMMARY; $NOGRAPH"
+WAIVES() { printf "printf '\\\\n## A-0008 · T-001 · status: approved\\\\nRequest: skip a phase\\\\nGate: waiver\\\\nWaives: %s\\\\nAnswer: skip it (2026-12-03)\\\\n' >> .agent/APPROVALS.md; echo 'waiver: A-0008' >> .agent/tasks/T-001/contract.md" "$1"; }
+run_case waiver-plan-only-ok 0 "" \
+  "$PHASED; $(WAIVES plan); $NODIRGATE; rm .agent/tasks/T-001/plan.md; sed -i.bak '/^- \[R[0-9]\]/d' .agent/tasks/T-001/contract.md; sed -i.bak '/^- R[0-9]/d' .agent/tasks/T-001/summary.md"
+run_case waiver-plan-only-still-needs-design 1 phase-order \
+  "$PHASED; $(WAIVES plan); $NODIRGATE; $NODESIGNGATE"
+run_case waiver-design-only-ok 0 "" \
+  "$PHASED; $(WAIVES design); $NODESIGNGATE; rm .agent/tasks/T-001/design.md"
+run_case waiver-design-only-still-needs-direction 1 phase-order \
+  "$PHASED; $(WAIVES design); $NODIRGATE"
+run_case waiver-all-ok 0 "" \
+  "$PHASED; $(WAIVES 'plan, design'); $NODIRGATE; $NODESIGNGATE; rm .agent/tasks/T-001/design.md .agent/tasks/T-001/plan.md"
+run_case waiver-unknown-phase 1 stage-gate \
+  "$PHASED; $(WAIVES build)"
+
+# --- the cutoff for older records (legacy_through) ----------------------------
+NEWER() { printf "mkdir -p .agent/tasks/T-002; printf '%s' > .agent/tasks/T-002/contract.md" "$1"; }
+run_case legacy-newer-task-template-unfilled 1 phase-order \
+  "$(NEWER 'goal: <one sentence>\nkind: <visible | invisible>\nphase: <plan | design | build | done>\ndone_when:\n- [DW1] <check>\n')"
+run_case legacy-newer-task-bare-contract 1 phase-order \
+  "$(NEWER 'goal: fix\ndone_when:\n- [DW1] tests pass\n')"
+run_case legacy-newer-task-list-item-fields 1 phase-order \
+  "$(NEWER 'goal: fix\n- kind: visible\n- phase: build\ndone_when:\n- [DW1] tests pass\n')"
+run_case legacy-newer-task-no-contract 1 phase-order \
+  "mkdir -p .agent/tasks/T-002; echo 'problem: x' > .agent/tasks/T-002/plan.md"
+run_case legacy-newer-task-track-only 1 phase-order \
+  "$(NEWER 'goal: fix\ntrack: code\ndone_when:\n- [DW1] tests pass\n')"
+run_case legacy-newer-task-valid-ok 0 "" \
+  "$(NEWER 'goal: fix\nkind: invisible\nphase: build\ndone_when:\n- [DW1] tests pass\n')"
+run_case legacy-no-cutoff-means-none 1 phase-order \
+  "rm .agent/check.conf"
+run_case legacy-cutoff-below-task 1 phase-order \
+  "echo 'legacy_through: T-000' > .agent/check.conf"
+run_case legacy-cutoff-above-task-ok 0 "" \
+  "echo 'legacy_through: T-017' > .agent/check.conf"
+
+# --- approvals: the waiver names its phase, the gate keeps the owner's answer, dated statuses ---
+run_case waiver-without-waives-waives-nothing 1 phase-order \
+  "$PHASED; printf '\\n## A-0008 · T-001 · status: approved\\nRequest: skip\\nGate: waiver\\nAnswer: skip it (2026-12-03)\\n' >> .agent/APPROVALS.md; echo 'waiver: A-0008' >> .agent/tasks/T-001/contract.md; $NODIRGATE; $NODESIGNGATE"
+run_case waiver-without-waives-legacy-ok 0 "" \
+  "$PRODUCT; $NOGATES; $WAIVE; rm .agent/tasks/T-001/design.md .agent/tasks/T-001/brief.md"
+run_case gate-without-answer 1 phase-order \
+  "$PHASED; sed -i.bak '/^Answer: go with B/d' .agent/APPROVALS.md"
+run_case gate-answer-placeholder 1 phase-order \
+  "$PHASED; sed -i.bak 's/^Answer: go with B.*/Answer: <the owner'\\''s words>/' .agent/APPROVALS.md"
+run_case gate-pending-needs-no-answer-ok 0 "" \
+  "$PHASED; $(SETPHASE plan); $NOSUMMARY; $NOGRAPH; $NODIRGATE; $NODESIGNGATE; rm .agent/tasks/T-001/design.md; sed -i.bak '/^Answer:/d' .agent/APPROVALS.md"
+run_case gate-answer-not-needed-on-older-record-ok 0 "" "$PRODUCT"
+run_case t3-approved-with-date-ok 0 "" \
+  "sed -i.bak '/A-0001/s/status: approved/status: approved (2026-12-02)/' .agent/APPROVALS.md"
+run_case pending-gate-with-date 1 pending-gate \
+  "printf '\\n## A-0002 · T-001 · status: pending (asked 2026-12-02)\\nRequest: x\\nNodes: N2, N4\\n' >> .agent/APPROVALS.md"
+
+# UI paths: a git repo whose working tree changes under src/ui
+GITREPO="git init -q . && git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
+mkdir -p src/ui && echo 'new screen' > src/ui/list.txt && echo 'ui_paths: src/ui' >> .agent/check.conf"
+INPLAN="$PHASED; $(SETPHASE plan); $NOSUMMARY; $NOGRAPH; $NODIRGATE; $NODESIGNGATE; rm .agent/tasks/T-001/design.md"
+if command -v git >/dev/null 2>&1; then
+  run_case ui-changed-in-plan 1 stage-gate "$INPLAN; $GITREPO"
+  run_case ui-changed-in-design 1 stage-gate \
+    "$PHASED; $(SETPHASE design); $NOSUMMARY; $NOGRAPH; $NODESIGNGATE; $GITREPO"
+  run_case ui-change-was-there-at-open-ok 0 "" \
+    "$INPLAN; $GITREPO; '$CHECK' -u > .agent/tasks/T-001/ui-base.txt"
+  run_case ui-changed-after-open 1 stage-gate \
+    "$INPLAN; $GITREPO; '$CHECK' -u > .agent/tasks/T-001/ui-base.txt; echo 'edited' >> src/ui/list.txt"
+  run_case ui-other-paths-ok 0 "" \
+    "$INPLAN; $GITREPO; mv src/ui src/lib"
+  run_case ui-not-configured-ok 0 "" \
+    "$INPLAN; $GITREPO; rm .agent/check.conf"
+  # another task finished its own UI change and nothing is committed: the plan task is not blamed for it
+  OTHERDONE="mkdir -p .agent/tasks/T-002 .agent/evidence/T-002; echo ok > .agent/evidence/T-002/dw1.log
+printf 'goal: fix\\nkind: invisible\\nphase: done\\ndone_when:\\n- [DW1] tests pass\\n' > .agent/tasks/T-002/contract.md
+printf -- '- [x] DW1 — evidence: evidence/T-002/dw1.log\\n' > .agent/tasks/T-002/summary.md"
+  run_case ui-other-task-done-ok 0 "" \
+    "$INPLAN; $GITREPO; $OTHERDONE; '$CHECK' -u > .agent/tasks/T-002/ui-done.txt"
+  run_case ui-own-edit-after-other-done 1 stage-gate \
+    "$INPLAN; $GITREPO; $OTHERDONE; '$CHECK' -u > .agent/tasks/T-002/ui-done.txt; echo 'for the plan task' > src/ui/new.txt"
+  run_case ui-own-edit-of-done-file 1 stage-gate \
+    "$INPLAN; $GITREPO; $OTHERDONE; '$CHECK' -u > .agent/tasks/T-002/ui-done.txt; echo 'more' >> src/ui/list.txt"
+  run_case ui-done-needs-record 1 stage-gate \
+    "$INPLAN; $GITREPO; '$CHECK' -u > .agent/tasks/T-001/ui-base.txt; $OTHERDONE"
+  run_case ui-rebase-with-reason-ok 0 "" \
+    "$INPLAN; $GITREPO; '$CHECK' --rebase-ui T-001 --reason 'typo fixed without a task' >/dev/null; grep -q '^# rebased .*typo fixed' .agent/tasks/T-001/ui-base.txt"
+  run_case ui-rebase-then-own-edit 1 stage-gate \
+    "$INPLAN; $GITREPO; '$CHECK' -b T-001 -r 'merge from main' >/dev/null; echo 'edited' >> src/ui/list.txt"
+  run_case ui-rebase-needs-reason 1 stage-gate \
+    "$INPLAN; $GITREPO; '$CHECK' --rebase-ui T-001 >/dev/null 2>&1; '$CHECK' --rebase-ui T-001 --reason ' ' >/dev/null 2>&1; true"
+  run_case ui-newer-task-without-phase-is-not-build 1 stage-gate \
+    "$INPLAN; $GITREPO; mkdir .agent/tasks/T-002; printf 'goal: fix\\ndone_when:\\n- [DW1] tests pass\\n' > .agent/tasks/T-002/contract.md"
+  run_case ui-another-task-in-build-ok 0 "" \
+    "$INPLAN; $GITREPO; mkdir .agent/tasks/T-002; printf 'goal: fix\\nkind: invisible\\nphase: build\\ndone_when:\\n- [DW1] tests pass\\n' > .agent/tasks/T-002/contract.md"
+  run_case ui-in-build-ok 0 "" \
+    "$PHASED; $(SETPHASE build); $NOSUMMARY; $GITREPO"
+else
+  echo "skip ui-* (no git)"
+fi
+
+# .agent/ below the top of the git work tree (a project inside a monorepo)
+if command -v git >/dev/null 2>&1; then
+  d="$TMP/mono/app"; mkdir -p "$d/src/ui"; make_good "$d"; git init -q "$TMP/mono"
+  echo 'new screen' > "$d/src/ui/list.txt"; echo 'ui_paths: src/ui' >> "$d/.agent/check.conf"
+  out="$(cd "$d" && "$CHECK" -u 2>&1)"
+  if printf '%s\n' "$out" | grep -Eq '^[0-9a-f]{40} app/src/ui/list\.txt$'; then pass=$((pass+1)); echo "ok   ui-agent-dir-below-toplevel"
+  else fail=$((fail+1)); echo "FAIL ui-agent-dir-below-toplevel"; indent "$out"; fi
+fi
+
+# new-task.sh
+d="$TMP/newtask"; mkdir -p "$d"; make_good "$d"
+out="$(cd "$d" && "$NEWTASK" --visible list shows one book 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "T-002" ] &&
+  grep -q '^phase: plan$' "$d/.agent/tasks/T-002/contract.md" && [ -f "$d/.agent/tasks/T-002/plan.md" ] &&
+  (cd "$d" && "$CHECK" >/dev/null 2>&1); then pass=$((pass+1)); echo "ok   new-task-visible"
+else fail=$((fail+1)); echo "FAIL new-task-visible"; indent "$out"; fi
+out="$(cd "$d" && "$NEWTASK" --invisible fix the crash 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "T-003" ] &&
+  grep -q '^phase: build$' "$d/.agent/tasks/T-003/contract.md" && [ -f "$d/.agent/tasks/T-003/graph.md" ] &&
+  (cd "$d" && "$CHECK" T-003 2>&1 | grep -q '\[phase-order\]'); then pass=$((pass+1)); echo "ok   new-task-invisible-needs-done-when"
+else fail=$((fail+1)); echo "FAIL new-task-invisible-needs-done-when"; indent "$out"; fi
+mkdir -p "$d/.agent/evidence/T-007"
+out="$(cd "$d" && "$NEWTASK" --invisible after a stray evidence folder 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "T-008" ]; then pass=$((pass+1)); echo "ok   new-task-counts-evidence-folders"
+else fail=$((fail+1)); echo "FAIL new-task-counts-evidence-folders"; indent "$out"; fi
+out="$(cd "$d" && "$NEWTASK" --visible --waive plan,design A-0042 fix one label 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -n 1)" = "T-009" ] &&
+  grep -q '^phase: build$' "$d/.agent/tasks/T-009/contract.md" && grep -q '^waiver: A-0042$' "$d/.agent/tasks/T-009/contract.md" &&
+  (cd "$d" && "$CHECK" T-009 2>&1 | grep -q 'A-0042 is not an approved approval'); then pass=$((pass+1)); echo "ok   new-task-waive-needs-the-approval"
+else fail=$((fail+1)); echo "FAIL new-task-waive-needs-the-approval"; indent "$out"; fi
+out="$(cd "$d" && "$NEWTASK" --visible --waive plan A-0043 reuse a settled direction 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && grep -q '^phase: design$' "$d/.agent/tasks/T-010/contract.md" && [ ! -f "$d/.agent/tasks/T-010/plan.md" ]; then pass=$((pass+1)); echo "ok   new-task-waive-plan-starts-in-design"
+else fail=$((fail+1)); echo "FAIL new-task-waive-plan-starts-in-design"; indent "$out"; fi
+(cd "$d" && "$NEWTASK" --invisible --waive plan A-0044 nothing to waive >/dev/null 2>&1); rc=$?; if [ "$rc" -eq 2 ]; then pass=$((pass+1)); echo "ok   new-task-waive-only-visible"; else fail=$((fail+1)); echo "FAIL new-task-waive-only-visible"; fi
+# two starters at once never share an id
+( cd "$d" && "$NEWTASK" --invisible race one >/dev/null 2>&1 & cd "$d" && "$NEWTASK" --invisible race two >/dev/null 2>&1; wait )
+if [ "$(grep -l 'race one' "$d"/.agent/tasks/T-*/contract.md | wc -l | tr -d ' ')" = 1 ] &&
+  [ "$(grep -l 'race two' "$d"/.agent/tasks/T-*/contract.md | wc -l | tr -d ' ')" = 1 ]; then pass=$((pass+1)); echo "ok   new-task-parallel-ids-differ"
+else fail=$((fail+1)); echo "FAIL new-task-parallel-ids-differ"; fi
+(cd "$d" && "$NEWTASK" no kind given >/dev/null 2>&1); rc=$?; if [ "$rc" -eq 2 ]; then pass=$((pass+1)); echo "ok   new-task-needs-kind"; else fail=$((fail+1)); echo "FAIL new-task-needs-kind"; fi
 
 # usage errors
 d="$TMP/usage"; mkdir -p "$d"

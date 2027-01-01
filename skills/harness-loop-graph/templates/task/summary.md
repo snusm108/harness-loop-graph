@@ -1,5 +1,7 @@
 # <T-###> summary
 
+kind: <visible | invisible> · phases passed: <plan (A-####) → design (A-####, integrated YYYY-MM-DD) → build | build>
+
 ## Result
 <what changed: PR, branch, files>
 
@@ -7,7 +9,7 @@
 - [ ] DW1 — evidence: evidence/<T-###>/<file>
 - [ ] DW2 — evidence: evidence/<T-###>/<file>
 
-## Design frames (product track)
+## Design frames (visible change)
 - [ ] F1 — evidence: evidence/<T-###>/f1-parity.png
 
 ## Unverified

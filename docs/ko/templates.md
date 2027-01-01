@@ -39,7 +39,7 @@ test: ...   lint: ...   typecheck: ...   build: ...   dev: ...
 }
 ```
 
-## graph.md 노드 표 (B2)
+## graph.md 노드 표 (3.2)
 ```
 | id | job | input | output | done_when | role | tier | status |
 | N1 | 버그 재현 테스트 작성 | issue | failing test | 현재 코드에서 red | implementer | T1 | frozen |
@@ -74,8 +74,9 @@ edges: N1→N2 (N2는 N1 테스트를 green으로 만드는 작업), N3 ∥ N2
 - `상태:`는 둘째 줄에 둔다. 값은 `pending | approved | rejected | blocked | closed` 중 하나다. 상태가 바뀌면 그 줄을 고치고 끝에 날짜를 붙인다: `상태: approved (2026-11-18)`.
 - 나중에 범위를 넓히는 승인은 새 번호로 적는다. 기존 항목 아래에 덧붙이면 상태를 하나로 읽을 수 없다.
 
-## brief.md (제품 트랙, P1)
+## plan.md (1단계 · 기획)
 ```
+proposal: "경전 탭이 너무 복잡하다. 읽던 것을 보여 달라" (2027-01-02)
 problem: 경전 탭이 한 번에 표지 50개쯤을 보여 사람들이 떠난다
 who: 4주 동안 읽은 456명 · source: evidence/T-015/opens.tsv
 evidence:
@@ -86,21 +87,27 @@ adds: 없음. 한 화면에서 선반 셋이 줄어든다
 options:
 - A) 읽는 경전 하나와 다음 둘 — 표지 45개를 덜어 냄
 - 0) 하지 않기
+recommend: A
+direction: A (A-0008)
 ```
-`success:` 줄은 검사기가 본다. 키는 영어 그대로 쓴다.
+`success:` 줄은 검사기가 본다. 키는 영어 그대로 쓴다. 옛 기록의 `brief.md`도 같은 것으로 읽는다.
 
-## design.md (제품 트랙, P3)
+## design.md (2단계 · 디자인)
 ```
 file: https://www.figma.com/design/<key>/<name>
 direction: A (A-0008)
 frames:
 - [F1] 경전 탭 · 읽는 중 · frame: 412:88 · states: 기본, 다크, 긴 제목
 - [F2] 경전 탭 · 읽은 것 없음 · frame: 412:120 · states: 빈
+Integrated: 2027-01-04 · "화면 · 경전" 페이지 · maps: design/SCREENS.md · 작업 영역에서 지움
 ```
+`Integrated:`는 날짜(`YYYY-MM-DD`)로 시작한다. 이 줄이 없으면 `phase: build`로 갈 수 없다.
 summary.md에는 프레임마다 `- [x] F1 — evidence: evidence/T-015/f1-parity.png`.
-방향과 디자인의 승인 항목에는 `Gate: direction`, `Gate: design` 줄을 적고, 디자인 승인에는 승인받는 프레임을 `Frames: F1, F2`로 적는다. 트랙에서 빼는 승인은 `Gate: waiver`다. `Gate:`와 `Frames:`는 영어 그대로 쓴다.
+방향과 디자인의 승인 항목에는 `Gate: direction`, `Gate: design` 줄을 적고, 디자인 승인에는 승인받는 프레임을 `Frames: F1, F2`로 적는다. 단계를 건너뛰는 승인은 `Gate: waiver`이고 `Waives: plan`이나 `Waives: design`을 적는다. 계약에는 `waiver: A-####`로 가리킨다. `Waives:`가 없으면 아무것도 빼지 않는다. 승인된 `Gate:` 승인에는 소유자의 말을 날짜와 함께 옮긴 `Answer:` 줄이 있어야 한다. 상태 뒤에 날짜를 붙여도 된다(`status: approved (2027-01-02)`). `Gate:`, `Frames:`, `Waives:`는 영어 그대로 쓴다.
 
-## contract.md 의 unverified (B1)
+계약의 머리에는 `kind: visible | invisible`과 `phase: plan | design | build | done`을 적는다.
+
+## contract.md 의 unverified (3.1)
 한 줄에 하나씩 쓴다.
 ```
 unverified:
@@ -108,7 +115,7 @@ unverified:
 - R2 · 실기기 키보드 · 확인 방법: dev 빌드 설치 · 상태: 확인됨 (2026-12-08)
 ```
 
-## runs.md 블록 (B4)
+## runs.md 블록 (3.4)
 머리줄은 고정이다. 시도는 네 줄로 쓰고, 리뷰는 판정 줄을 쓴다.
 ```
 ## attempt 3 · 2026-12-07 · ctx_0f1e2d3c4b5a
@@ -142,7 +149,7 @@ next:   N4 billing 영향 조사 (병렬), N5 PR 생성 (A-0003 대기)
 never:  migrations/ 수정
 ```
 
-## summary.md (B6)
+## summary.md (3.6)
 ```
 ## T-### 요약
 결과: 무엇이 바뀌었나 (PR/브랜치/파일)

@@ -304,7 +304,7 @@ def merge(items):
 
 
 # ---------- tasks ----------
-CONTRACT_KEYS = r'goal|inputs|output|constraints|assumptions|done_when|undo_tier|graph|unverified|open|contract|spec|track|stage_waiver'
+CONTRACT_KEYS = r'goal|inputs|output|constraints|assumptions|done_when|undo_tier|graph|unverified|open|contract|spec|track|stage_waiver|kind|phase|waiver'
 
 
 def parse_unverified(value, extra_lines):
@@ -321,6 +321,51 @@ def parse_unverified(value, extra_lines):
         txt = re.sub(r'\s*·\s*(?:상태|status)\s*:.*$', '', txt).strip(' ·')
         out.append({'id': rid, 'text': txt, 'status': st})
     return out
+
+
+def first_word(value):
+    """'`Visible` (see plan)' -> 'visible'; a template placeholder ('<a | b>') or nothing -> None."""
+    w = re.sub(r'[`"*\']', '', (value or '').strip()).split()
+    return None if not w or w[0].startswith('<') else w[0].lower()
+
+
+PHASES = ('plan', 'design', 'build', 'done')
+
+
+def task_gates(approvals_txt, tid):
+    """APPROVALS.md -> {'direction': status, 'design': status, 'waiver': status} for one task (best status wins)."""
+    rank = {'approved': 3, 'pending': 2, 'blocked': 2, 'rejected': 1}
+    out = {}
+    for _, header, body in blocks(approvals_txt or ''):
+        parts = [x.strip() for x in header.split(' · ')]
+        if len(parts) < 3 or parts[1] != tid:
+            continue
+        st = status_of(parts[2]) or 'pending'
+        for b in body:
+            gm = re.match(r'^Gate:\s*(.*)$', b)
+            if not gm:
+                continue
+            for w in re.sub(r'[`,]', ' ', gm.group(1).lower()).split():
+                if w in ('direction', 'design', 'waiver') and rank.get(st, 0) > rank.get(out.get(w), 0):
+                    out[w] = st
+    return out
+
+
+def task_phase(contract, gates, has_summary):
+    """(kind, phase, source). 'field' when the contract says it, 'derived' for records written before phases."""
+    c = contract or {}
+    kind = c.get('kind') if c.get('kind') in ('visible', 'invisible') else \
+        {'product': 'visible', 'code': 'invisible'}.get(c.get('track'), 'invisible')
+    if c.get('phase') in PHASES:
+        return kind, c['phase'], 'field'
+    if has_summary:
+        return kind, 'done', 'derived'
+    if kind == 'visible' and not c.get('waiver'):
+        if gates.get('direction') != 'approved':
+            return kind, 'plan', 'derived'
+        if gates.get('design') != 'approved':
+            return kind, 'design', 'derived'
+    return kind, 'build', 'derived'
 
 
 def parse_contract(text):
@@ -340,7 +385,9 @@ def parse_contract(text):
     head = next((l for l in lines if l.startswith('# ')), '')
     return {'goal': c.get('goal'), 'done_when': c.get('done_when'),
             'undo_tier': next((m.group() for m in [TIER.search(c.get('undo_tier', ''))] if m), None),
-            'graph': c.get('graph'), 'raw': text}, unverified, head
+            'graph': c.get('graph'), 'kind': first_word(c.get('kind')), 'phase': first_word(c.get('phase')),
+            'track': first_word(c.get('track')), 'waiver': c.get('waiver') or c.get('stage_waiver'),
+            'raw': text}, unverified, head
 
 
 METRICS = [('unit', re.compile(r'\bunit (\d+)')), ('browser', re.compile(r'\bbrowser (\d+)')),
@@ -420,7 +467,7 @@ def best_feature(text, features):
     return max(hits, key=len) if hits else None
 
 
-def parse_tasks(ctx, repo, agent_dir, features, progress):
+def parse_tasks(ctx, repo, agent_dir, features, progress, approvals_txt=None):
     out = []
     tdir = os.path.join(agent_dir, 'tasks')
     for tid in list_dir(tdir):
@@ -438,6 +485,15 @@ def parse_tasks(ctx, repo, agent_dir, features, progress):
                              else task['contract']['goal'])  # English contracts have no '# T-### · title' line
             if not task['contract']['goal']:
                 ctx.warn(os.path.join(tdir, tid, 'contract.md'), None, 'goal 줄 없음')
+        plan_txt, design_txt = rd('plan.md') or rd('brief.md'), rd('design.md')
+        gates = task_gates(approvals_txt, tid)
+        kind, phase, src = task_phase(task['contract'], gates, summary_txt is not None)
+        integ = next((m.group(1).strip() for l in (design_txt or '').splitlines()
+                      for m in [re.match(r'^Integrated:\s*(\d{4}-\d{2}-\d{2}.*)$', l)] if m), None)
+        task.update({'kind': kind, 'phase': phase, 'phase_source': src, 'gates': gates, 'integrated': integ,
+                     'frames': len(re.findall(r'(?m)^- \[F\d+\]', design_txt or '')),
+                     'has_plan': plan_txt is not None, 'has_design': design_txt is not None,
+                     'waiver': (task['contract'] or {}).get('waiver')})
         prog = '\n'.join(l for l in (progress or '').splitlines() if tid in l)
         task['feature'] = best_feature(head, features) or best_feature(prog, features)
         if runs_txt is not None:
@@ -581,7 +637,7 @@ def build(roots, workspace=None):
             decisions += parse_decisions(ctx, rid, t['DECISIONS'], os.path.join(a, 'DECISIONS.md'), fnames)
         if t['APPROVALS'] is not None:
             approvals += parse_approvals(ctx, rid, t['APPROVALS'], os.path.join(a, 'APPROVALS.md'), fnames)
-        tasks += parse_tasks(ctx, rid, a, fnames, t['PROGRESS'])
+        tasks += parse_tasks(ctx, rid, a, fnames, t['PROGRESS'], t['APPROVALS'])
         evidence += list_evidence(rid, a)
         read_traces(ctx, rid, a, buckets, tools, trace_sessions)
 

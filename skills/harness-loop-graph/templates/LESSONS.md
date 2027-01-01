@@ -2,7 +2,8 @@
 
 Append-only. One line per failure. Fix the layer, not only the output.
 Layer is one of: harness (what the agent can see and touch), loop (how done
-is judged), graph (how work is split and gated).
+is judged), graph (how work is split and gated), product (what was planned
+and designed before it was built).
 "Tell the agent to be careful" is not a fix. Allowed only when no structural
 fix exists, and then say why.
 
