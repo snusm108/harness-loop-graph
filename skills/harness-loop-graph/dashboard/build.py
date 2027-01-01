@@ -304,7 +304,7 @@ def merge(items):
 
 
 # ---------- tasks ----------
-CONTRACT_KEYS = r'goal|inputs|output|constraints|assumptions|done_when|undo_tier|graph|unverified|open|contract|spec'
+CONTRACT_KEYS = r'goal|inputs|output|constraints|assumptions|done_when|undo_tier|graph|unverified|open|contract|spec|track|stage_waiver'
 
 
 def parse_unverified(value, extra_lines):

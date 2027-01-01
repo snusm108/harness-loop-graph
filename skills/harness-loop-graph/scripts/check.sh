@@ -11,6 +11,11 @@
 #   pending-gate  no frozen node is still listed by a pending/blocked approval
 #   loop-budget   a non-blocked node has <= HLG_MAX_ATTEMPTS attempts and no SAW repeated 3+ times
 #   unverified    every contract '- [R<n>]' item is named in summary.md; 'accepted A-####' cites an approved approval
+#   stage-gate    (track: product) no implementer node starts, and no task finishes, before 'Gate: direction' and
+#                 'Gate: design' are approved; a human waives the track with an approved 'Gate: waiver' approval;
+#                 an unknown track: value or a malformed 'Gate:' line also fails
+#   design-record (track: product) a finished task has brief.md with success:, an R item for the measure, and every
+#                 design.md frame is approved by name ('Frames:') and [x] in summary.md with evidence
 #
 # Portable: bash 3.2+, POSIX awk/grep/sed. No dependencies.
 set -u
@@ -54,6 +59,78 @@ graph_nodes() {
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     /^\|[ \t]*N[0-9]+[ \t]*\|/ { print trim($2), trim($(NF-2)), trim($(NF-1)) }
   ' "$1"
+}
+
+# graph.md -> "N2 running" for nodes whose role starts with "implementer" (third column from the end)
+implementer_nodes() {
+  [ -f "$1" ] || return 0
+  awk -F'|' '
+    function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
+    /^[ \t]*\|[ \t]*N[0-9]+[ \t]*\|/ {
+      n = NF; if (trim($n) != "") n = NF + 1   # row without a trailing pipe
+      role = tolower($(n-3)); gsub(/[^a-z]/, "", role)
+      if (role ~ /^implementer/) print trim($2), trim($(n-1))
+    }
+  ' "$1"
+}
+
+# APPROVALS.md -> "approved direction A-0006" for the given task, one line per gate word
+approval_gates() {
+  [ -f "$AGENT/APPROVALS.md" ] || return 0
+  awk -v task="$1" '
+    function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
+    /^## A-/ {
+      n = split($0, f, " · "); cur = (n >= 3) ? trim(f[2]) : ""
+      id = f[1]; sub(/^## /, "", id); gsub(/[ \t]/, "", id)
+      st = ""; if (n >= 3) { st = f[3]; sub(/.*status:[ \t]*/, "", st); sub(/[ \t\r].*/, "", st) }
+      next
+    }
+    /^Gate:/ && cur == task {
+      g = tolower($0); sub(/^gate:/, "", g); gsub(/[`,\r]+/, " ", g)
+      k = split(g, w, " "); bad = (k == 0)
+      for (i = 1; i <= k; i++) if (w[i] != "direction" && w[i] != "design" && w[i] != "waiver") bad = 1
+      if (bad) print "malformed", "gate", id
+      else for (i = 1; i <= k; i++) print st, w[i], id
+    }
+  ' "$AGENT/APPROVALS.md"
+}
+
+# APPROVALS.md -> frame ids (F1 F2 ...) named on "Frames:" lines of approved "Gate: design" approvals of the task
+approved_frames() {
+  [ -f "$AGENT/APPROVALS.md" ] || return 0
+  awk -v task="$1" '
+    function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
+    function flush() { if (ok && design) printf "%s ", frames; ok = 0; design = 0; frames = "" }
+    /^## A-/ {
+      flush()
+      n = split($0, f, " · "); cur = (n >= 3) ? trim(f[2]) : ""
+      st = ""; if (n >= 3) { st = f[3]; sub(/.*status:[ \t]*/, "", st); sub(/[ \t\r].*/, "", st) }
+      ok = (cur == task && st == "approved"); next
+    }
+    ok && /^Gate:/ {
+      g = tolower($0); sub(/^gate:/, "", g); gsub(/[`,\r]+/, " ", g)
+      k = split(g, w, " "); bad = (k == 0); d = 0
+      for (i = 1; i <= k; i++) { if (w[i] == "design") d = 1; else if (w[i] != "direction" && w[i] != "waiver") bad = 1 }
+      if (d && !bad) design = 1
+    }
+    ok && /^Frames:/ { s = $0; sub(/^Frames:/, "", s); gsub(/[^A-Za-z0-9]+/, " ", s); frames = frames " " s }
+    END { flush() }
+  ' "$AGENT/APPROVALS.md"
+}
+
+# check_ids RULE TASK SUMMARY "ID ..." -> each id is [x] in summary.md with an existing evidence: path
+check_ids() {
+  for id in $4; do
+    line="$(grep -E "^- \[[xX ]\] $id([^0-9]|$)" "$3" | head -n 1)"
+    if [ -z "$line" ]; then fail "$1" "$2" "$id is missing from summary.md"; continue; fi
+    case "$line" in
+      "- [ ]"*) fail "$1" "$2" "$id is not checked"; continue ;;
+    esac
+    path="$(printf '%s\n' "$line" | sed -n 's/.*evidence:[[:space:]]*\([^[:space:]]*\).*/\1/p')"
+    if [ -z "$path" ]; then fail "$1" "$2" "$id is checked but names no evidence: path"
+    elif [ ! -e "$AGENT/$path" ]; then fail "$1" "$2" "$id evidence $path does not exist"
+    fi
+  done
 }
 
 # APPROVALS.md -> "approved N3" for the given task
@@ -128,17 +205,64 @@ for t in $TASKS; do
   if [ -f "$dir/summary.md" ]; then
     ids="$( [ -f "$dir/contract.md" ] && sed -n 's/^- \[\(DW[0-9][0-9]*\)\].*/\1/p' "$dir/contract.md" )"
     [ -n "$ids" ] || fail evidence "$t" "contract.md has no '- [DW<n>]' done_when items"
-    for id in $ids; do
-      line="$(grep -E "^- \[[xX ]\] $id([^0-9]|$)" "$dir/summary.md" | head -n 1)"
-      if [ -z "$line" ]; then fail evidence "$t" "$id is missing from summary.md"; continue; fi
-      case "$line" in
-        "- [ ]"*) fail evidence "$t" "$id is not checked"; continue ;;
-      esac
-      path="$(printf '%s\n' "$line" | sed -n 's/.*evidence:[[:space:]]*\([^[:space:]]*\).*/\1/p')"
-      if [ -z "$path" ]; then fail evidence "$t" "$id is checked but names no evidence: path"
-      elif [ ! -e "$AGENT/$path" ]; then fail evidence "$t" "$id evidence $path does not exist"
-      fi
+    check_ids evidence "$t" "$dir/summary.md" "$ids"
+  fi
+
+  # product track: stage gates before code, design record at the end
+  # the value is the first word after "track:", with markdown marks and quotes removed; a template
+  # placeholder ("<code | product ...>") or an empty value counts as not set
+  track="$( [ -f "$dir/contract.md" ] && sed -n 's/^[[:space:]]*[Tt]rack[[:space:]]*:[[:space:]]*//p' "$dir/contract.md" | head -n 1 |
+    tr '[:upper:]' '[:lower:]' | tr -d '`"*\r' | tr -d "'" | sed 's/[[:space:]].*//' )"
+  case "$track" in
+    ""|"<"*|code|product) ;;
+    *) fail stage-gate "$t" "track is '$track'; use code or product" ;;
+  esac
+  if [ "$track" = "product" ]; then
+    gates="$(approval_gates "$t")"
+    for bad in $(printf '%s\n' "$gates" | sed -n 's/^malformed gate //p'); do
+      fail stage-gate "$t" "$bad has a 'Gate:' line that is not direction, design or waiver"
     done
+    waiver="$(sed -n 's/^stage_waiver:[[:space:]`]*\(A-[0-9][0-9]*\).*/\1/p' "$dir/contract.md" | head -n 1)"
+    waived=0
+    if [ -n "$waiver" ]; then
+      if printf '%s\n' "$gates" | grep -qx "approved waiver $waiver"; then waived=1
+      else fail stage-gate "$t" "stage_waiver $waiver is not an approved approval of this task with 'Gate: waiver'"
+      fi
+    fi
+    if [ "$waived" -eq 0 ]; then
+      started=""
+      [ -f "$dir/summary.md" ] && started="the task has a summary.md"
+      while read -r node status; do
+        [ -n "$node" ] || continue
+        case "$status" in pending|blocked) continue ;; esac
+        started="$node is an implementer node that is $status"
+      done <<EOF
+$(implementer_nodes "$dir/graph.md")
+EOF
+      if [ -n "$started" ]; then
+        for g in direction design; do
+          printf '%s\n' "$gates" | grep -q "^approved $g " ||
+            fail stage-gate "$t" "$started, but no approved approval of this task has 'Gate: $g'"
+        done
+      fi
+      if [ -f "$dir/summary.md" ]; then
+        if [ ! -f "$dir/brief.md" ]; then fail design-record "$t" "brief.md is missing"
+        elif ! grep -Eq '^success:[[:space:]]*[^[:space:]<]' "$dir/brief.md"; then
+          fail design-record "$t" "brief.md has no success: measure"
+        fi
+        grep -Eq '^- \[R[0-9]+\]' "$dir/contract.md" ||
+          fail design-record "$t" "contract.md has no '- [R<n>]' unverified item for reading the success measure"
+        fids="$( [ -f "$dir/design.md" ] && sed -n 's/^- \[\(F[0-9][0-9]*\)\].*/\1/p' "$dir/design.md" )"
+        if [ -z "$fids" ]; then fail design-record "$t" "design.md has no '- [F<n>]' frame"
+        else
+          check_ids design-record "$t" "$dir/summary.md" "$fids"
+          okframes=" $(approved_frames "$t") "
+          for id in $fids; do
+            case "$okframes" in *" $id "*) ;; *) fail design-record "$t" "$id is not named on the 'Frames:' line of an approved 'Gate: design' approval" ;; esac
+          done
+        fi
+      fi
+    fi
   fi
 
   # unverified: real-environment checks the contract could not run here

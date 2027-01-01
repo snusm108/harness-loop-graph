@@ -17,6 +17,7 @@ done_when:
 - [DW2] `npm run lint` exits 0
 - [DW3] after.png shows /login, not /dashboard, for an expired cookie
 undo_tier: T2
+track: code
 unverified:
 - [R1] SSO provider redirect on the real tenant · how: log in on staging · status: open
 - [R2] Safari keeps the cookie after restart · how: real device · status: accepted A-0005
@@ -26,8 +27,44 @@ unverified:
 - `unverified` items start with `- [R<n>]`, then the item, `how:` the check to
   run in the real environment, and `status:` one of `open`,
   `verified (<date>)` or `accepted A-####` (an approved approval).
+- `track:` is `code` (default when absent) or `product`. A product-track task
+  also has `brief.md` and `design.md`, or carries `stage_waiver: A-####`: an
+  approved approval of the same task with `Gate: waiver`, in which a human
+  took the task off the product track. Any other `track:` value fails.
 - An optional first line `# T-### · <title>` gives the dashboard a title;
   the checker ignores it.
+
+## `tasks/<T-###>/brief.md` (product track)
+
+```markdown
+problem: the scripture tab shows ~50 covers at once and people leave
+who: 456 readers in 4 weeks · source: evidence/T-015/opens.tsv
+evidence:
+- [E1] the top 2 of 1,509 titles get 38% of opens · source: evidence/T-015/opens.tsv
+success: opens per tab visit rise from 0.9 to 1.2 · read on: 2 weeks after release · how: evidence/T-015/query.sql
+non_goals: the reader itself
+adds: nothing; one screen loses three shelves
+options:
+- A) one current book, two next — removes 45 covers
+- 0) do nothing
+```
+
+- The checker needs a `success:` line with a value. Everything else is for the
+  reviewer and the human.
+
+## `tasks/<T-###>/design.md` (product track)
+
+```markdown
+file: https://www.figma.com/design/<key>/<name>
+direction: A (A-0008)
+frames:
+- [F1] scripture tab · reading · frame: 412:88 · states: default, dark, long title
+- [F2] scripture tab · nothing read yet · frame: 412:120 · states: empty
+```
+
+- Each frame line starts with `- [F<n>]`. IDs are unique per task.
+- summary.md carries one line per frame, in the same form as a done_when
+  line: `- [x] F1 — evidence: evidence/T-015/f1-parity.png`.
 
 ## `tasks/<T-###>/graph.md`
 
@@ -48,6 +85,11 @@ edges: N1→N2, N2→N3
 - `mode: single-loop` still needs one node row (`| N1 | … | T1 | running |`),
   so the node can be marked `blocked` when the loop gives up.
 - The **second to last** column is the undo tier: `T1`, `T2` or `T3`.
+- The **third from last** column is the role. On the product track the checker
+  treats `implementer` nodes as code: before both gates are approved they may
+  only be `pending` or `blocked`. Brief, mockup and design nodes use the
+  roles `scout`, `designer`, `design reviewer`, `reviewer` or `human`. A role
+  that starts with `implementer` counts as code whatever follows it.
 
 ## `tasks/<T-###>/runs.md`
 
@@ -116,6 +158,11 @@ Unverified: R1
 
 - Header: `## A-<####> · <T-###> · status: <pending|approved|rejected|blocked>`.
 - `Nodes:` lists the graph nodes that wait on this decision.
+- `Gate:` (product track) is `direction`, `design` or `waiver`. Direction and
+  design are the two human gates before code; a design approval also has a
+  `Frames: F1, F2` line naming the frames it approves. Attach the images
+  under `Request:`. The line holds gate words only (`Gate: direction, design`
+  is allowed); anything else on it fails the check. The status may carry a date: `status: approved (2027-01-02)`.
 - `Unverified:` (optional) names the contract's `R<n>` items this decision
   depends on, so the human sees what is still unchecked.
 
@@ -148,3 +195,5 @@ Not read by `check.sh`; the dashboard reads it.
 | pending-gate | a node is `frozen` while a `pending`/`blocked` approval still lists it |
 | loop-budget | a node that is not `blocked` has more attempts than `HLG_MAX_ATTEMPTS` (default 3), or repeats the same `SAW:` 3+ times |
 | unverified | a contract `- [R<n>]` id is missing from summary.md, or an item is `accepted` under an approval that is not `approved` |
+| stage-gate | a `track: product` task has an `implementer` node that is not `pending` or `blocked`, or a summary.md, without `approved` approvals of that task carrying `Gate: direction` and `Gate: design`; cites a `stage_waiver:` that is not an approved `Gate: waiver` approval of the task; has a `track:` value other than `code` or `product`; or has an approval whose `Gate:` line holds anything but gate words |
+| design-record | a `track: product` task with a summary.md has no `brief.md` with `success:`, no `- [R<n>]` item in the contract, no `- [F<n>]` frame in `design.md`, a frame missing from the `Frames:` line of an approved design approval, or a frame that is not `[x]` in summary.md with an existing `evidence:` path (the whole rule is skipped under an approved waiver) |

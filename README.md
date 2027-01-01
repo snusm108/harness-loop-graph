@@ -112,6 +112,28 @@ The skill has three parts. The **harness** sets what the agent can touch. The **
 
 See [EXAMPLES.md](./EXAMPLES.md) for each principle in a concrete scenario.
 
+## The Product Track
+
+The five principles say how to change code safely. They do not say whether the change was worth making, or whether the screen looks right. For anything users will see, the skill adds a track in front of the loop:
+
+**brief → mockup → design file → code → measure**
+
+| Stage | Output | Who decides |
+|---|---|---|
+| Brief | the problem, who has it, the evidence, a success measure, what the change adds | an agent reviewer checks the evidence |
+| Mockup | 2–3 directions drawn with real components, plus "do nothing" | **a human** (`Gate: direction`) |
+| Design file | every state of the chosen direction, built only from library tokens and components | an agent design reviewer, then **a human** (`Gate: design`) |
+| Code | the usual loop, with the design as the spec and a side-by-side parity check per frame | undo tiers |
+| Measure | the success measure, read after release | closes an `unverified` item |
+
+- **The eye gate.** Undo tiers price the cost of undoing. A wrong screen is cheap to revert and expensive to ship, so direction and design go to a human whatever their tier. Everything else on the track stays with agents.
+- **The design system is the harness.** Tokens and components do for a screen what tests and lint do for a function. They exist in code and in the design file under the same names, and a check fails when the two drift.
+- **Count what you add.** Every new screen, choice, setting and sentence is a cost the brief's evidence has to pay for.
+- `check.sh` refuses to let code start before both gates are approved (`stage-gate`) and refuses to close a task whose frames lack parity evidence (`design-record`).
+- **A light lane.** A copy fix does not need five stages. A human takes a task off the track with one `Gate: waiver` approval; an agent cannot.
+
+Details: `SKILL.md` section P and bootstrap step A7.
+
 ## The Skill Checks Itself
 
 Principle 5 applies to this skill too. Its rules live as prose in `skills/harness-loop-graph/SKILL.md` and as code in `skills/harness-loop-graph/scripts/check.sh`.
@@ -126,6 +148,8 @@ Principle 5 applies to this skill too. Its rules live as prose in `skills/harnes
 | `pending-gate` | a node is `frozen` while a `pending` or `blocked` approval still lists it |
 | `loop-budget` | a node that is not `blocked` has more than 3 attempts, or the same `SAW:` 3 or more times |
 | `unverified` | a contract `- [R<n>]` item (a check only the real environment can run) is not named in `summary.md`, or is `accepted` under an approval that is not `approved` |
+| `stage-gate` | a `track: product` task starts code or finishes before approvals with `Gate: direction` and `Gate: design` are `approved`, unless a human took it off the track with an approved `Gate: waiver` approval of that task; also an unknown `track:` value or a malformed `Gate:` line |
+| `design-record` | a finished `track: product` task has no `brief.md` with `success:`, no `unverified` item for the measure, no frame in `design.md`, or a frame that the design approval does not name or that is not checked in `summary.md` with existing evidence (skipped under a waiver) |
 
 Here is a T3 node marked done while its approval is still pending:
 
